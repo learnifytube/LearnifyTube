@@ -16,7 +16,8 @@ import { colors, fontSize, fontWeight, radius, spacing } from "../../theme";
 import { Film } from "../../theme/icons";
 import { moviesRowItems } from "./moviesRowItems";
 import { showMovieOptions } from "./movieOnThisPhone";
-import { heldMovies } from "../../services/held-movies";
+import { titleDownloadStatus } from "./phoneSeries";
+import { heldMovies, movieDownloadQueue } from "../../services/held-movies";
 import { heldTitleOfMovie } from "../../services/held-movies/heldTitle";
 import { movieOfflineCopy } from "../../services/offline-copy";
 
@@ -68,6 +69,7 @@ export function MoviesRow({
   const catalog = useMovieCatalogStore();
   const getOfflineUri = movieOfflineCopy.useLookup();
   const holds = heldMovies.useHolds();
+  const queue = movieDownloadQueue.useQueue();
   const onThisPhone = (id: string) => getOfflineUri(id) !== null;
   const items = moviesRowItems({
     connected: !!serverUrl,
@@ -78,9 +80,11 @@ export function MoviesRow({
 
   const caption = (movie: Movie, needsDesktop: boolean) => {
     if (needsDesktop) return "Needs the desktop";
-    if (onThisPhone(movie.id)) return "On this phone";
-    if (holds.some((hold) => hold.id === movie.id)) return "Downloading";
-    return null;
+    return titleDownloadStatus({
+      hasCopy: onThisPhone(movie.id),
+      held: holds.some((hold) => hold.id === movie.id),
+      download: queue.find((entry) => entry.videoId === movie.id) ?? null,
+    });
   };
 
   return (

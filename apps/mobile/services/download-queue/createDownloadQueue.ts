@@ -37,7 +37,9 @@ export type DownloadQueuePlatform = {
   offlineCopy: OfflineCopy;
   getServerUrl: () => string | null;
   isForeground: () => boolean;
-  /** Called when the desktop connection or the app's foreground state changes. */
+  /** True while an active Stream needs the Wi-Fi link uncontested. */
+  isPaused?: () => boolean;
+  /** Called when the desktop connection, foreground state, or pause state changes. */
   onConditionsChange: (listener: () => void) => () => void;
   /**
    * Waits until the desktop has the file; null when every file is on the
@@ -136,7 +138,9 @@ export function createDownloadQueue(platform: DownloadQueuePlatform) {
   };
 
   const canRun = () =>
-    platform.getServerUrl() !== null && platform.isForeground();
+    platform.getServerUrl() !== null &&
+    platform.isForeground() &&
+    !platform.isPaused?.();
 
   // Returns without a phase change when the app leaves the foreground or the
   // desktop disconnects; the Download waits again once it can run.
@@ -196,11 +200,19 @@ export function createDownloadQueue(platform: DownloadQueuePlatform) {
       retries.delete(download.videoId);
     } catch (error) {
       if (signal.aborted) {
-        await platform.offlineCopy
-          .discardTemp(download.videoId)
-          .catch(() => {});
-        if (find(download.videoId)) {
-          update(download.videoId, { phase: "queued", progress: null });
+        const current = find(download.videoId);
+        if (current) {
+          update(download.videoId, {
+            phase: "queued",
+            progress:
+              current.progress !== null && current.progress > 0
+                ? current.progress
+                : null,
+          });
+        } else {
+          await platform.offlineCopy
+            .discardTemp(download.videoId)
+            .catch(() => {});
         }
         return;
       }
@@ -214,7 +226,11 @@ export function createDownloadQueue(platform: DownloadQueuePlatform) {
     signal: AbortSignal,
   ) => {
     const { videoId } = download;
-    update(videoId, { phase: "transferring", progress: 0 });
+    const latest = find(videoId);
+    update(videoId, {
+      phase: "transferring",
+      progress: latest?.progress ?? 0,
+    });
     const tempUri = await platform.offlineCopy.tempFileUri(videoId);
     let lastProgressAt = -Infinity;
     const onProgress = (progress: number) => {

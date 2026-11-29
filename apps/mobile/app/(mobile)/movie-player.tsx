@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { Pressable, StyleSheet, View, useWindowDimensions } from "react-native";
 import { router, useLocalSearchParams } from "expo-router";
-import { useEvent } from "expo";
+import { useEvent, useEventListener } from "expo";
 import { useVideoPlayer, VideoView, type VideoPlayer } from "expo-video";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useConnectionStore } from "../../stores/connection";
@@ -117,6 +117,15 @@ export default function MoviePlayerScreen() {
     instance.play();
   });
   playerRef.current = player;
+  const { status } = useEvent(player, "statusChange", {
+    status: player.status,
+    error: undefined,
+  });
+  useEventListener(player, "statusChange", ({ status: next, error }) => {
+    if (next === "error") {
+      console.warn("[MoviePlayer] The player refused the file:", error);
+    }
+  });
   const { isPlaying } = useEvent(player, "playingChange", {
     isPlaying: player.playing,
   });
@@ -138,7 +147,12 @@ export default function MoviePlayerScreen() {
   const time = usePlayerTime(player, {
     knownDuration: movie?.durationSeconds ?? null,
   });
-  const controls = usePlayerOverlay(isPlaying, CONTROLS_HIDE_MS);
+  const buffering = !!sourceUri && status === "loading";
+  const playerFailed = !!sourceUri && status === "error";
+  const controls = usePlayerOverlay(
+    isPlaying && !buffering,
+    CONTROLS_HIDE_MS,
+  );
   // Two lines at most across the reading width, as for Videos.
   const captionFontSize = Math.round(Math.min(Math.max(width / 34, 16), 24));
   const captionWidth = width * (isLandscape ? 0.7 : 0.92);
@@ -187,7 +201,18 @@ export default function MoviePlayerScreen() {
       <MoviePlayerStatus
         source={playback.source}
         kind={kind}
-        retry={playback.retry}
+        buffering={buffering}
+        playerFailed={playerFailed}
+        canRetryPlayer={playback.source.kind === "offline" || !!serverUrl}
+        retry={() => {
+          if (playerFailed && playerSource) {
+            player.replace({ ...playerSource });
+            player.play();
+            return;
+          }
+          playback.retry();
+        }}
+        onBack={router.back}
       />
 
       {captions.text ? (

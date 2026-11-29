@@ -4,6 +4,7 @@ import {
   setAudioModeAsync,
   type AudioPlayer,
 } from "expo-audio";
+import { bookStream } from "../active-stream";
 import { api } from "../api";
 import { localFirstCoverUri } from "../held-audiobooks/localFirstCoverUri";
 import { useConnectionStore } from "../../stores/connection";
@@ -36,8 +37,20 @@ const playingListeners = new Set<(playing: boolean) => void>();
 const progressListeners = new Set<() => void>();
 const statusReader = createExpoAudioStatusReader();
 let lockScreenActive = false;
+let currentTrackStreaming = false;
+let releaseBookStream: (() => void) | null = null;
 // The time a seek is heading to, while expo-audio still reports the old time.
 let seekingTo: number | null = null;
+
+const setBookStreaming = (streaming: boolean) => {
+  if (streaming && !releaseBookStream) {
+    releaseBookStream = bookStream.acquire();
+  } else if (!streaming && releaseBookStream) {
+    const release = releaseBookStream;
+    releaseBookStream = null;
+    release();
+  }
+};
 
 const emit = (listeners: Set<() => void>) => {
   for (const listener of listeners) listener();
@@ -74,10 +87,18 @@ const getAudio = () => {
   audio.addListener("playbackStatusUpdate", (status) => {
     updateProgress();
     for (const event of statusReader.read(status)) {
-      if (event === "ended") emit(endedListeners);
-      else if (event === "ready") emit(readyListeners);
-      else if (event === "failed") emit(failedListeners);
-      else for (const listener of playingListeners) listener(event.playing);
+      if (event === "ended") {
+        setBookStreaming(false);
+        emit(endedListeners);
+      } else if (event === "ready") {
+        emit(readyListeners);
+      } else if (event === "failed") {
+        setBookStreaming(false);
+        emit(failedListeners);
+      } else {
+        setBookStreaming(event.playing && currentTrackStreaming);
+        for (const listener of playingListeners) listener(event.playing);
+      }
     }
   });
   return audio;
@@ -124,6 +145,8 @@ const expoAudioPlatform: BookAudioPlatform = {
   }),
   load: (uri, startAt, nowPlaying) => {
     const player = getAudio();
+    currentTrackStreaming = /^https?:\/\//i.test(uri);
+    if (!currentTrackStreaming) setBookStreaming(false);
     statusReader.loading();
     player.replace({ uri });
     seekingTo = null;
@@ -132,14 +155,18 @@ const expoAudioPlatform: BookAudioPlatform = {
   },
   play: () => {
     statusReader.commanded(true);
+    setBookStreaming(currentTrackStreaming);
     getAudio().play();
   },
   pause: () => {
     statusReader.commanded(false);
+    setBookStreaming(false);
     getAudio().pause();
   },
   stop: () => {
     const player = getAudio();
+    currentTrackStreaming = false;
+    setBookStreaming(false);
     statusReader.stopped();
     player.pause();
     player.replace(null);

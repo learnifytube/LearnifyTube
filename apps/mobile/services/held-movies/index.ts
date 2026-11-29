@@ -1,5 +1,6 @@
 import { AppState } from "react-native";
 import AsyncStorage from "@react-native-async-storage/async-storage";
+import { anyMediaStreaming, onAnyMediaStreamChange } from "../active-stream";
 import { api } from "../api";
 import { keptCaptions } from "../movie-captions";
 import { movieOfflineCopy } from "../offline-copy";
@@ -28,6 +29,7 @@ export const movieDownloadQueue = createDownloadQueue({
   offlineCopy: movieOfflineCopy,
   getServerUrl: () => useConnectionStore.getState().serverUrl,
   isForeground: () => AppState.currentState === "active",
+  isPaused: anyMediaStreaming,
   onConditionsChange: (listener) => {
     const appStateSubscription = AppState.addEventListener("change", listener);
     const unsubscribeConnection = useConnectionStore.subscribe(
@@ -35,9 +37,11 @@ export const movieDownloadQueue = createDownloadQueue({
         if (state.serverUrl !== previous.serverUrl) listener();
       },
     );
+    const unsubscribeStream = onAnyMediaStreamChange(listener);
     return () => {
       appStateSubscription.remove();
       unsubscribeConnection();
+      unsubscribeStream();
     };
   },
   desktopFetch: null,

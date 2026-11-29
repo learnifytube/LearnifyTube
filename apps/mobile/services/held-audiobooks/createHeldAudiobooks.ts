@@ -32,7 +32,9 @@ export type Hold = {
 
 export type HeldAudiobooksPlatform = {
   getServerUrl: () => string | null;
-  /** Called when the desktop connection or the app's foreground state changes. */
+  /** True while a Video or Movie Stream needs the Wi-Fi link uncontested. */
+  isPaused?: () => boolean;
+  /** Called when the desktop connection, foreground state, or pause state changes. */
   onConditionsChange: (listener: () => void) => () => void;
   /**
    * Fetches a Track's file from the desktop into the Storage location; returns
@@ -115,7 +117,8 @@ export function createHeldAudiobooks(platform: HeldAudiobooksPlatform) {
     for (const listener of listeners) listener();
   };
 
-  const canRun = () => loaded && platform.getServerUrl() !== null;
+  const canRun = () =>
+    loaded && platform.getServerUrl() !== null && !platform.isPaused?.();
 
   const coverKey = (bookId: string) => `cover:${bookId}`;
 

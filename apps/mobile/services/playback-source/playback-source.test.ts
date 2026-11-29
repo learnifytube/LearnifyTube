@@ -21,6 +21,7 @@ function createHarness({ connected = true, streamOnly = false } = {}) {
   const offlineCopies = new Map<string, string>();
   const offlineCopyListeners = new Set<() => void>();
   const player = { position: 0 };
+  let activeStreams = 0;
 
   const playbackSource = createPlaybackSource({
     getDesktop: () => connection,
@@ -40,6 +41,15 @@ function createHarness({ connected = true, streamOnly = false } = {}) {
       streamOnly
         ? `${serverUrl}/api/movie/${videoId}/file`
         : `${serverUrl}/api/video/${videoId}/file`,
+    holdStream: () => {
+      activeStreams += 1;
+      let released = false;
+      return () => {
+        if (released) return;
+        released = true;
+        activeStreams -= 1;
+      };
+    },
     log: () => {},
   });
 
@@ -51,6 +61,7 @@ function createHarness({ connected = true, streamOnly = false } = {}) {
   return {
     desktop,
     player,
+    isStreaming: () => activeStreams > 0,
     useSource: playbackSource.useSource,
     holds: (...ids: string[]) => {
       for (const id of ids) offlineCopies.set(id, `file:///videos/${id}.mp4`);
@@ -471,5 +482,31 @@ describe("Playback source, Stream-only (Movies and Episodes)", () => {
       kind: "failed",
       failure: { kind: "notOnThisTV" },
     });
+  });
+
+  it("holds an active Stream lease while preparing or Streaming, never for Offline copies, and releases it on stop or failure", async () => {
+    const h = createHarness({ streamOnly: true });
+    h.holds("cached-ep");
+
+    const offlinePlay = h.play({ videoId: "cached-ep" });
+    await flush();
+    expect(h.isStreaming()).toBe(false);
+    offlinePlay.stop();
+
+    const streamPlay = h.play({ videoId: "live-ep" });
+    await flush();
+    expect(h.isStreaming()).toBe(true);
+
+    h.disconnect();
+    await flush();
+    expect(h.isStreaming()).toBe(false);
+    streamPlay.stop();
+
+    h.connect();
+    const secondPlay = h.play({ videoId: "live-ep-2" });
+    await flush();
+    expect(h.isStreaming()).toBe(true);
+    secondPlay.stop();
+    expect(h.isStreaming()).toBe(false);
   });
 });

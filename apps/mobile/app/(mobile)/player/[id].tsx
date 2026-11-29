@@ -193,6 +193,10 @@ export default function PlayerScreen() {
     }
     instance.play();
   });
+  const { status } = useEvent(player, "statusChange", {
+    status: player.status,
+    error: undefined,
+  });
   const { isPlaying } = useEvent(player, "playingChange", {
     isPlaying: player.playing,
   });
@@ -425,6 +429,12 @@ export default function PlayerScreen() {
         <View style={styles.center} pointerEvents="none">
           <ActivityIndicator color={colors.foreground} />
           <Text style={styles.status}>Getting this video ready…</Text>
+        </View>
+      ) : sourceUri &&
+        status === "loading" &&
+        playback.source.kind !== "failed" ? (
+        <View style={styles.center} pointerEvents="none">
+          <ActivityIndicator size="large" color={colors.foreground} />
         </View>
       ) : null}
 

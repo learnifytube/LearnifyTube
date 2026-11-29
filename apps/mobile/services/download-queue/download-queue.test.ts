@@ -44,6 +44,7 @@ function createHarness({
   const conditions = {
     serverUrl: SERVER as string | null,
     foreground: true,
+    paused: false,
   };
   const desktop = createFakeDesktopFetchPlatform();
   const transfers: Transfer[] = [];
@@ -56,6 +57,7 @@ function createHarness({
     offlineCopy,
     getServerUrl: () => conditions.serverUrl,
     isForeground: () => conditions.foreground,
+    isPaused: () => conditions.paused,
     onConditionsChange: (listener) => {
       listeners.add(listener);
       return () => listeners.delete(listener);
@@ -591,26 +593,34 @@ describe("Download queue for files already on the desktop", () => {
     expect(h.transfers.map((t) => t.videoId)).toEqual(["up"]);
   });
 
-  it("aborts active transfers when the desktop disconnects or the app leaves the foreground, and resumes them once back", async () => {
+  it("pauses active transfers without discarding partial files when Streaming starts or conditions drop, and resumes once clear", async () => {
     const h = await started(createHarness({ noDesktopFetch: true }));
     h.queue.request(summary("ep1"));
     h.queue.request(summary("ep2"));
     await flush();
     expect(h.activeTransfers()).toHaveLength(2);
+    h.activeTransfers()[0].progress(68);
     h.device.write(h.transfers[0].destUri);
 
-    h.setConditions({ serverUrl: null });
+    h.setConditions({ paused: true });
     await flush();
 
     expect(h.transfers[0].aborted).toBe(true);
     expect(h.transfers[1].aborted).toBe(true);
-    expect(h.device.files.has(h.transfers[0].destUri)).toBe(false);
-    expect(h.queue.getDownload("ep1")?.phase).toBe("queued");
-    expect(h.queue.getDownload("ep2")?.phase).toBe("queued");
+    expect(h.device.files.has(h.transfers[0].destUri)).toBe(true);
+    expect(h.queue.getDownload("ep1")).toMatchObject({
+      phase: "queued",
+      progress: 68,
+    });
+    expect(h.queue.getDownload("ep2")).toMatchObject({
+      phase: "queued",
+      progress: null,
+    });
 
-    h.setConditions({ serverUrl: SERVER });
+    h.setConditions({ paused: false });
     await flush();
     expect(h.activeTransfers().map((t) => t.videoId)).toEqual(["ep1", "ep2"]);
+    expect(h.queue.getDownload("ep1")?.progress).toBe(68);
   });
 
   it("fails immediately without retrying when a transfer fails as unretryable (HTTP 404)", async () => {

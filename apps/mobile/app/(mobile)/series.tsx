@@ -17,13 +17,14 @@ import {
   confirmDownloadSeries,
   showMovieOptions,
 } from "../../components/phone/movieOnThisPhone";
-import { heldMovies } from "../../services/held-movies";
+import { heldMovies, movieDownloadQueue } from "../../services/held-movies";
 import { heldTitleOfEpisode } from "../../services/held-movies/heldTitle";
 import { movieOfflineCopy } from "../../services/offline-copy";
 import { SeriesDownload } from "../../components/phone/SeriesDownload";
 import {
   phoneSeriesDownload,
   phoneSeriesView,
+  titleDownloadStatus,
 } from "../../components/phone/phoneSeries";
 import { colors, fontSize, fontWeight, radius, spacing } from "../../theme";
 import { ArrowLeft, Check, Play } from "../../theme/icons";
@@ -60,6 +61,9 @@ export default function SeriesScreen() {
   );
   const getOfflineUri = movieOfflineCopy.useLookup();
   const holds = heldMovies.useHolds();
+  const queue = movieDownloadQueue.useQueue();
+  const getEpisodeDownload = (episodeId: string) =>
+    queue.find((entry) => entry.videoId === episodeId) ?? null;
 
   // In Offline mode, only the Episodes this phone holds.
   const view = phoneSeriesView({
@@ -98,6 +102,7 @@ export default function SeriesScreen() {
     series,
     holds,
     hasCopy: (episodeId) => getOfflineUri(episodeId) !== null,
+    getDownload: getEpisodeDownload,
   });
 
   return (
@@ -159,12 +164,14 @@ export default function SeriesScreen() {
           });
           const current = episode.id === nextUp?.episode.id;
           const held = holds.some((hold) => hold.id === episode.id);
-          const onThisPhone =
-            getOfflineUri(episode.id) !== null
-              ? "On this phone"
-              : held
-                ? "Downloading"
-                : null;
+          const episodeDownload = getEpisodeDownload(episode.id);
+          const onThisPhone = titleDownloadStatus({
+            hasCopy: getOfflineUri(episode.id) !== null,
+            held,
+            download: episodeDownload,
+          });
+          const transferring = episodeDownload?.phase === "transferring";
+          const failed = episodeDownload?.phase === "failed";
           return (
             <Pressable
               testID={`series-episode-${episode.id}`}
@@ -195,7 +202,15 @@ export default function SeriesScreen() {
                   {episodeLabel(episode)}
                 </Text>
                 {onThisPhone ? (
-                  <Text style={styles.episodeMeta}>{onThisPhone}</Text>
+                  <Text
+                    style={[
+                      styles.episodeMeta,
+                      transferring && styles.episodeDownloading,
+                      failed && styles.episodeFailed,
+                    ]}
+                  >
+                    {onThisPhone}
+                  </Text>
                 ) : null}
               </View>
               {state === "watched" ? (
@@ -294,4 +309,9 @@ const styles = StyleSheet.create({
     textDecorationLine: "line-through",
   },
   episodeMeta: { color: colors.mutedForeground, fontSize: fontSize.xs },
+  episodeDownloading: {
+    color: colors.primary,
+    fontWeight: fontWeight.medium,
+  },
+  episodeFailed: { color: colors.warning },
 });

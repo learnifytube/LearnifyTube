@@ -1,5 +1,9 @@
 import type { Episode, Series } from "../../../shared/mobile-sync-contract";
-import { phoneSeriesDownload, phoneSeriesView } from "./phoneSeries";
+import {
+  phoneSeriesDownload,
+  phoneSeriesView,
+  titleDownloadStatus,
+} from "./phoneSeries";
 
 const episode = (id: string, missing = false): Episode => ({
   id,
@@ -167,5 +171,114 @@ describe("Phone Series Download to this phone", () => {
       hasCopy: () => true,
     });
     expect(download.status).toBe("On this phone");
+    expect(download.cardStatus).toBe("On this phone");
+    expect(download.fraction).toBeNull();
+  });
+
+  it("shows live Downloading percentage and progress fraction for mirrored and pulled Series", () => {
+    const mirroredStart = phoneSeriesDownload({
+      series: office,
+      holds: ["e1", "e2", "e3"].map((id) => ({
+        id,
+        reasons: ["mirrored" as const],
+      })),
+      hasCopy: () => false,
+      getDownload: (id) =>
+        id === "e1"
+          ? { phase: "transferring", progress: 42 }
+          : id === "e2"
+            ? { phase: "transferring", progress: 18 }
+            : { phase: "queued", progress: null },
+    });
+    expect(mirroredStart).toMatchObject({
+      total: 4,
+      onPhone: 0,
+      status: "Downloading 42% · 0 of 4 on this phone",
+      cardStatus: "Downloading 42% · 0/4",
+    });
+    expect(mirroredStart.fraction).toBeCloseTo((0.42 + 0.18) / 4);
+
+    const midWay = phoneSeriesDownload({
+      series: office,
+      holds: ["e1", "e2", "e3", "e4"].map((id) => ({
+        id,
+        reasons: ["pulled" as const],
+      })),
+      hasCopy: (id) => id === "e1" || id === "e2",
+      getDownload: (id) =>
+        id === "e3"
+          ? { phase: "transferring", progress: 65 }
+          : id === "e4"
+            ? { phase: "queued", progress: null }
+            : null,
+    });
+    expect(midWay).toMatchObject({
+      total: 4,
+      onPhone: 2,
+      status: "Downloading 65% · 2 of 4 on this phone",
+      cardStatus: "Downloading 65% · 2/4",
+    });
+    expect(midWay.fraction).toBeCloseTo(2.65 / 4);
+  });
+
+  it("reports Download failed when every remaining Episode failed", () => {
+    const failed = phoneSeriesDownload({
+      series: office,
+      holds: ["e1", "e2"].map((id) => ({ id, reasons: ["pulled" as const] })),
+      hasCopy: (id) => id === "e1",
+      getDownload: (id) =>
+        id === "e2" ? { phase: "failed", progress: null } : null,
+    });
+    expect(failed).toMatchObject({
+      status: "Download failed · 1 of 4 on this phone",
+      cardStatus: "Download failed",
+      fraction: null,
+    });
+  });
+});
+
+describe("Title Download status", () => {
+  it("distinguishes On this phone, live transfer percentage, Queued, and Download failed", () => {
+    expect(
+      titleDownloadStatus({ hasCopy: true, held: true, download: null }),
+    ).toBe("On this phone");
+    expect(
+      titleDownloadStatus({
+        hasCopy: false,
+        held: true,
+        download: { phase: "transferring", progress: 42 },
+      }),
+    ).toBe("Downloading 42%");
+    expect(
+      titleDownloadStatus({
+        hasCopy: false,
+        held: true,
+        download: { phase: "transferring", progress: null },
+      }),
+    ).toBe("Downloading");
+    expect(
+      titleDownloadStatus({
+        hasCopy: false,
+        held: true,
+        download: { phase: "queued", progress: 72 },
+      }),
+    ).toBe("Queued · 72%");
+    expect(
+      titleDownloadStatus({
+        hasCopy: false,
+        held: true,
+        download: { phase: "queued", progress: null },
+      }),
+    ).toBe("Queued");
+    expect(
+      titleDownloadStatus({
+        hasCopy: false,
+        held: true,
+        download: { phase: "failed", progress: null },
+      }),
+    ).toBe("Download failed");
+    expect(
+      titleDownloadStatus({ hasCopy: false, held: false, download: null }),
+    ).toBeNull();
   });
 });

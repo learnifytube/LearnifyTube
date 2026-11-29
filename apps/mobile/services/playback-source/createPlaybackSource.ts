@@ -52,6 +52,8 @@ export type PlaybackSourcePlatform = {
    */
   desktopFetch: DesktopFetch | null;
   streamUrl: (serverUrl: string, videoId: string) => string;
+  /** Holds an active-stream lease while preparing or Streaming from the desktop. */
+  holdStream?: () => () => void;
   log: (message: string, data?: Record<string, unknown>) => void;
 };
 
@@ -135,6 +137,7 @@ export function createPlaybackSource(platform: PlaybackSourcePlatform) {
     let warm: AbortController | null = null;
     let warmedId: string | null = null;
     let stopListening: (() => void) | null = null;
+    let releaseStream: (() => void) | null = null;
 
     const initialSource = (): PlaybackSourceKind => {
       const uri = offlineCopy.getUri(videoId);
@@ -156,8 +159,22 @@ export function createPlaybackSource(platform: PlaybackSourcePlatform) {
       upNext: "none",
     };
 
+    const syncStreamHold = () => {
+      const streaming =
+        listeners.size > 0 &&
+        (state.source.kind === "preparing" || state.source.kind === "stream");
+      if (streaming && !releaseStream) {
+        releaseStream = platform.holdStream?.() ?? null;
+      } else if (!streaming && releaseStream) {
+        const release = releaseStream;
+        releaseStream = null;
+        release();
+      }
+    };
+
     const set = (changes: Partial<PlaybackSourceState>) => {
       state = { ...state, ...changes };
+      syncStreamHold();
       for (const listener of listeners) listener();
     };
     const setSource = (source: PlaybackSourceKind) => set({ source });
@@ -363,6 +380,7 @@ export function createPlaybackSource(platform: PlaybackSourcePlatform) {
       ) {
         resolve();
       }
+      syncStreamHold();
       warmNext();
     };
 
@@ -371,6 +389,7 @@ export function createPlaybackSource(platform: PlaybackSourcePlatform) {
       stopListening = null;
       stopPreparing();
       stopWarming();
+      syncStreamHold();
     };
 
     return {

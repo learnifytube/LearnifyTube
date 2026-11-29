@@ -12,7 +12,7 @@ export function createFakeHeldAudiobooksPlatform({
   gatedTrackIds = [] as string[],
   storedRecords = [] as HeldBookRecord[],
 } = {}) {
-  const conditions = { serverUrl };
+  const conditions = { serverUrl, paused: false };
   const conditionListeners = new Set<() => void>();
   const failing = new Set(failingTrackIds);
   const gated = new Set(gatedTrackIds);
@@ -37,6 +37,7 @@ export function createFakeHeldAudiobooksPlatform({
 
   const platform: HeldAudiobooksPlatform = {
     getServerUrl: () => conditions.serverUrl,
+    isPaused: () => conditions.paused,
     onConditionsChange: (listener) => {
       conditionListeners.add(listener);
       return () => conditionListeners.delete(listener);
@@ -100,6 +101,10 @@ export function createFakeHeldAudiobooksPlatform({
     storedRecords: () => records,
     setServerUrl: (url: string | null) => {
       conditions.serverUrl = url;
+      changeConditions();
+    },
+    setPaused: (paused: boolean) => {
+      conditions.paused = paused;
       changeConditions();
     },
     /** The app goes to the background (the screen turns off). */

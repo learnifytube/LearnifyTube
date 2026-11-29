@@ -1,6 +1,7 @@
 import { AppState } from "react-native";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import * as FileSystemLegacy from "expo-file-system/legacy";
+import { videoStream } from "../active-stream";
 import { api } from "../api";
 import { desktopActivity } from "../desktop-activity";
 import { resolveRemoteAssetUrl } from "../remoteAssetUrl";
@@ -141,6 +142,7 @@ const downloadInto = async (
 
 const platform: HeldAudiobooksPlatform = {
   getServerUrl: () => useConnectionStore.getState().serverUrl,
+  isPaused: videoStream.isActive,
   onConditionsChange: (listener) => {
     const appStateSubscription = AppState.addEventListener("change", listener);
     const unsubscribeConnection = useConnectionStore.subscribe(
@@ -148,9 +150,11 @@ const platform: HeldAudiobooksPlatform = {
         if (state.serverUrl !== previous.serverUrl) listener();
       },
     );
+    const unsubscribeStream = videoStream.subscribe(listener);
     return () => {
       appStateSubscription.remove();
       unsubscribeConnection();
+      unsubscribeStream();
     };
   },
   fetchTrack: async (serverUrl, bookId, trackId, signal) => {

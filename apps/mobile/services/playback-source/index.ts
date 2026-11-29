@@ -1,3 +1,4 @@
+import { videoStream } from "../active-stream";
 import { api } from "../api";
 import { desktopConnection } from "../desktop-connection";
 import { desktopFetch } from "../desktop-fetch";
@@ -13,6 +14,7 @@ export const playbackSource = createPlaybackSource({
   offlineCopy,
   desktopFetch,
   streamUrl: api.getVideoFileUrl,
+  holdStream: videoStream.acquire,
   log: (message, data) => logger.info(message, data),
 });
 
@@ -28,6 +30,7 @@ const phoneDesktop = {
     useConnectionStore.subscribe((state, previous) => {
       if (state.serverUrl !== previous.serverUrl) listener();
     }),
+  holdStream: videoStream.acquire,
 };
 
 // The phone player.
@@ -66,6 +69,7 @@ export const tvMoviePlaybackSource = createPlaybackSource({
   offlineCopy: movieOfflineCopy,
   desktopFetch: null,
   streamUrl: api.getMovieFileUrl,
+  holdStream: videoStream.acquire,
   log: (message, data) => logger.info(message, data),
 });
 
@@ -76,6 +80,7 @@ export const tvEpisodePlaybackSource = createPlaybackSource({
   offlineCopy: movieOfflineCopy,
   desktopFetch: null,
   streamUrl: api.getEpisodeFileUrl,
+  holdStream: videoStream.acquire,
   log: (message, data) => logger.info(message, data),
 });
 

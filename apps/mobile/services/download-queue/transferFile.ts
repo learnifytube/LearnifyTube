@@ -1,5 +1,6 @@
 import * as FileSystemLegacy from "expo-file-system/legacy";
 import { desktopActivity } from "../desktop-activity";
+import { removeFile } from "../storage-files";
 
 /** The desktop answered HTTP 404: the file is missing there, so retrying now only floods it. */
 class TransferNotFoundError extends Error {
@@ -12,8 +13,9 @@ class TransferNotFoundError extends Error {
 }
 
 /**
- * Writes the desktop's file at `url` to `destUri`; "missing" when the desktop
- * answered 202 (it lost the file and is fetching it again).
+ * Writes the desktop's file at `url` to `destUri`, resuming with a byte-range
+ * request when an earlier cut-short transfer left partial bytes on disk;
+ * returns `"missing"` when the desktop answered 202 (fetching it again).
  */
 export async function transferFile(
   url: string,
@@ -21,7 +23,10 @@ export async function transferFile(
   onProgress: (percent: number) => void,
   signal: AbortSignal,
 ): Promise<"done" | "missing"> {
-  let lastBytesWritten = 0;
+  const partial = await FileSystemLegacy.getInfoAsync(destUri);
+  const resumeFrom =
+    partial.exists && partial.size > 0 ? String(partial.size) : undefined;
+  let lastBytesWritten = partial.exists ? partial.size : 0;
   const transfer = FileSystemLegacy.createDownloadResumable(
     url,
     destUri,
@@ -37,25 +42,36 @@ export async function transferFile(
         );
       }
     },
+    resumeFrom,
   );
-  const abort = () => {
-    transfer.cancelAsync().catch(() => {});
+  const pause = () => {
+    transfer.pauseAsync().catch(() => {});
   };
-  signal.addEventListener("abort", abort);
+  signal.addEventListener("abort", pause);
   try {
     const result = await transfer.downloadAsync();
     if (signal.aborted) throw new Error("Download cancelled");
-    if (result?.status === 202) return "missing";
-    if (result?.status === 404) throw new TransferNotFoundError(404);
-    if (!result || result.status !== 200) {
-      throw new Error(`Download failed: ${result?.status ?? "unknown error"}`);
+    if (result?.status === 202) {
+      await removeFile(destUri);
+      return "missing";
     }
-    desktopActivity.record(url);
-    return "done";
+    if (result?.status === 404) {
+      await removeFile(destUri);
+      throw new TransferNotFoundError(404);
+    }
+    if (result?.status === (resumeFrom ? 206 : 200)) {
+      desktopActivity.record(url);
+      return "done";
+    }
+    await removeFile(destUri);
+    if (resumeFrom && (result?.status === 200 || result?.status === 416)) {
+      return transferFile(url, destUri, onProgress, signal);
+    }
+    throw new Error(`Download failed: ${result?.status ?? "unknown error"}`);
   } finally {
-    signal.removeEventListener("abort", abort);
-    // DownloadResumable.downloadAsync in expo-file-system/legacy leaves its
-    // native progress listener attached until cancelAsync removes it.
+    signal.removeEventListener("abort", pause);
+    // Guarantees the JS progress subscription is removed even if pauseAsync raced startup;
+    // networkTaskCancelAsync only cancels the OkHttp call and never deletes destUri.
     await transfer.cancelAsync().catch(() => {});
   }
 }

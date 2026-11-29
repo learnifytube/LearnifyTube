@@ -333,4 +333,28 @@ describe("Held Audiobooks", () => {
     ]);
     expect(held.getHold("frankl")).toBeNull();
   });
+
+  it("pauses an in-flight Track fetch while a Video or Movie Stream is active and resumes from its partial bytes after", async () => {
+    const { fake, held } = createHarness(
+      createFakeHeldAudiobooksPlatform({
+        serverUrl: "http://desktop",
+        gatedTrackIds: ["intro"],
+      }),
+    );
+
+    held.pull(orwell);
+    await fake.fetchStarted("intro");
+
+    fake.setPaused(true);
+    await held.idle();
+    expect(fake.partials()).toEqual(["intro"]);
+    expect(fake.fetched()).toEqual([]);
+
+    fake.releaseTrack("intro");
+    fake.setPaused(false);
+    await held.idle();
+
+    expect(fake.resumed()).toEqual(["intro"]);
+    expect(fake.fetched()).toEqual(["orwell/intro", "orwell/book"]);
+  });
 });

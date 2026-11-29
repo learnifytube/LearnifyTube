@@ -11,10 +11,11 @@ permissions:
 
 jobs:
   release-linux:
-    runs-on: ubuntu-latest
+    # Pin to ubuntu-24.04 (RPM 4.19); ubuntu-26's RPM 4.20 changes %mkbuilddir cwd and breaks electron-installer-redhat
+    runs-on: ubuntu-24.04
     steps:
       - name: Check out code
-        uses: actions/checkout@v3
+        uses: actions/checkout@v4
         with:
           fetch-depth: 0
           fetch-tags: true

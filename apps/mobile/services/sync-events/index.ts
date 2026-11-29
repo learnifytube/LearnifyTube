@@ -1,5 +1,6 @@
 import { fetch } from "expo/fetch";
 import { SYNC_SSE_HEARTBEAT_MS } from "../../../shared/mobile-sync-contract";
+import { desktopActivity } from "../desktop-activity";
 import { createSseParser } from "./createSseParser";
 
 const RECONNECT_DELAY_MS = 5_000;
@@ -43,6 +44,7 @@ export function listenToSyncEvents(
       if (!response.ok || !response.body) {
         throw new Error(`HTTP ${response.status}`);
       }
+      desktopActivity.record(url);
       if (connectedBefore) handlers.onReconnect();
       connectedBefore = true;
       const reader = response.body.getReader();
@@ -52,6 +54,7 @@ export function listenToSyncEvents(
         restartIdleTimer();
         const { done, value } = await reader.read();
         if (done) break;
+        if (value && value.byteLength > 0) desktopActivity.record(url);
         parser.push(decoder.decode(value, { stream: true }));
       }
     } catch {

@@ -17,7 +17,7 @@ type Transfer = {
   destUri: string;
   progress: (percent: number) => void;
   finish: () => Promise<void>;
-  fail: (message: string) => void;
+  fail: (message: string, options?: { retryable?: boolean }) => void;
   missing: () => void;
   aborted: boolean;
   settled: boolean;
@@ -76,9 +76,10 @@ function createHarness({
               resolve("done");
               await flush();
             },
-            fail: (message) => {
+            fail: (message, options) => {
               transfer.settled = true;
-              reject(new Error(message));
+              const error = Object.assign(new Error(message), options);
+              reject(error);
             },
             missing: () => {
               transfer.settled = true;
@@ -588,5 +589,43 @@ describe("Download queue for files already on the desktop", () => {
     await flush();
 
     expect(h.transfers.map((t) => t.videoId)).toEqual(["up"]);
+  });
+
+  it("aborts active transfers when the desktop disconnects or the app leaves the foreground, and resumes them once back", async () => {
+    const h = await started(createHarness({ noDesktopFetch: true }));
+    h.queue.request(summary("ep1"));
+    h.queue.request(summary("ep2"));
+    await flush();
+    expect(h.activeTransfers()).toHaveLength(2);
+    h.device.write(h.transfers[0].destUri);
+
+    h.setConditions({ serverUrl: null });
+    await flush();
+
+    expect(h.transfers[0].aborted).toBe(true);
+    expect(h.transfers[1].aborted).toBe(true);
+    expect(h.device.files.has(h.transfers[0].destUri)).toBe(false);
+    expect(h.queue.getDownload("ep1")?.phase).toBe("queued");
+    expect(h.queue.getDownload("ep2")?.phase).toBe("queued");
+
+    h.setConditions({ serverUrl: SERVER });
+    await flush();
+    expect(h.activeTransfers().map((t) => t.videoId)).toEqual(["ep1", "ep2"]);
+  });
+
+  it("fails immediately without retrying when a transfer fails as unretryable (HTTP 404)", async () => {
+    const h = await started(createHarness({ noDesktopFetch: true }));
+    h.queue.request(summary("missing-ep"));
+    await flush();
+
+    h.activeTransfers()[0].fail("Download failed: 404", { retryable: false });
+    await flush();
+
+    expect(h.queue.getDownload("missing-ep")).toMatchObject({
+      phase: "failed",
+      error: "Download failed: 404",
+    });
+    await jest.advanceTimersByTimeAsync(30_000);
+    expect(h.transfers).toHaveLength(1);
   });
 });

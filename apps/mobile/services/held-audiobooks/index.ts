@@ -2,6 +2,7 @@ import { AppState } from "react-native";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import * as FileSystemLegacy from "expo-file-system/legacy";
 import { api } from "../api";
+import { desktopActivity } from "../desktop-activity";
 import { resolveRemoteAssetUrl } from "../remoteAssetUrl";
 import { getVideoStorageLocation } from "../storage-location";
 import {
@@ -100,11 +101,17 @@ const downloadInto = async (
   // On Android the resume data is the byte count already in the file.
   const resumeFrom =
     partial.exists && partial.size > 0 ? String(partial.size) : undefined;
+  let lastBytesWritten = partial.exists ? partial.size : 0;
   const transfer = FileSystemLegacy.createDownloadResumable(
     url,
     fileUri,
     {},
-    undefined,
+    ({ totalBytesWritten }) => {
+      if (totalBytesWritten > lastBytesWritten) {
+        lastBytesWritten = totalBytesWritten;
+        desktopActivity.record(url);
+      }
+    },
     resumeFrom,
   );
   const pause = () => {
@@ -114,7 +121,10 @@ const downloadInto = async (
   try {
     const result = await transfer.downloadAsync();
     if (signal.aborted || !result) throw new Error("Fetch cancelled");
-    if (result.status === (resumeFrom ? 206 : 200)) return;
+    if (result.status === (resumeFrom ? 206 : 200)) {
+      desktopActivity.record(url);
+      return;
+    }
     // The answer's body went into the file: what is there is no good now.
     await remove(fileUri);
     if (resumeFrom && (result.status === 200 || result.status === 416)) {
@@ -123,6 +133,9 @@ const downloadInto = async (
     throw new Error(`Track fetch failed: ${result.status}`);
   } finally {
     signal.removeEventListener("abort", pause);
+    if (!signal.aborted) {
+      await transfer.cancelAsync().catch(() => {});
+    }
   }
 };
 

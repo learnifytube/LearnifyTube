@@ -109,8 +109,6 @@ export function createDownloadQueue(platform: DownloadQueuePlatform) {
   const listeners = new Set<() => void>();
   // Downloads with work in flight: a desktop wait or a transfer.
   const running = new Map<string, AbortController>();
-  // Downloads whose running work is a desktop wait, stopped when the queue can't run.
-  const desktopWaits = new Set<string>();
   const retries = new Map<string, { count: number; at: number }>();
 
   const notify = () => {
@@ -148,7 +146,6 @@ export function createDownloadQueue(platform: DownloadQueuePlatform) {
     signal: AbortSignal,
   ) => {
     const { videoId } = download;
-    desktopWaits.add(videoId);
     try {
       await platform.desktopFetch?.waitUntilFetched(serverUrl, videoId, {
         signal,
@@ -166,15 +163,15 @@ export function createDownloadQueue(platform: DownloadQueuePlatform) {
             ? error.message
             : "The desktop couldn't fetch this Video",
       });
-    } finally {
-      desktopWaits.delete(videoId);
     }
   };
 
   const failTransfer = async (videoId: string, error: unknown) => {
     await platform.offlineCopy.discardTemp(videoId).catch(() => {});
+    const retryable =
+      (error as { retryable?: boolean } | null)?.retryable !== false;
     const count = (retries.get(videoId)?.count ?? 0) + 1;
-    const delay = RETRY_DELAYS_MS[count - 1];
+    const delay = retryable ? RETRY_DELAYS_MS[count - 1] : undefined;
     if (delay === undefined) {
       retries.delete(videoId);
       update(videoId, {
@@ -202,6 +199,9 @@ export function createDownloadQueue(platform: DownloadQueuePlatform) {
         await platform.offlineCopy
           .discardTemp(download.videoId)
           .catch(() => {});
+        if (find(download.videoId)) {
+          update(download.videoId, { phase: "queued", progress: null });
+        }
         return;
       }
       await failTransfer(download.videoId, error);
@@ -305,7 +305,7 @@ export function createDownloadQueue(platform: DownloadQueuePlatform) {
 
   const onConditionsChange = () => {
     if (!canRun()) {
-      for (const videoId of desktopWaits) running.get(videoId)?.abort();
+      for (const controller of running.values()) controller.abort();
     }
     pump();
   };

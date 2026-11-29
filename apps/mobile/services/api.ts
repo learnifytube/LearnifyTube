@@ -25,6 +25,7 @@ import {
   type SeriesLastEpisode,
 } from "../../shared/mobile-sync-contract";
 import { parseWithSchema } from "../../shared/schema-utils";
+import { desktopActivity } from "./desktop-activity";
 import { logger } from "./logger";
 import { useConnectionStore } from "../stores/connection";
 import { z } from "zod";
@@ -197,6 +198,7 @@ async function fetchWithTimeout(
     if (response.status === 401) {
       throw new PairingRequiredError();
     }
+    desktopActivity.record(url);
     return response;
   } catch (error) {
     if (error instanceof Error && error.name === "AbortError") {

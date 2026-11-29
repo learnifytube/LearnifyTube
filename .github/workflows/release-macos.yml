@@ -11,12 +11,9 @@ permissions:
 jobs:
   release-macos:
     runs-on: macos-latest
-    strategy:
-      matrix:
-        arch: [x64, arm64]
     steps:
       - name: Check out code
-        uses: actions/checkout@v3
+        uses: actions/checkout@v4
         with:
           fetch-depth: 0
           fetch-tags: true
@@ -46,24 +43,14 @@ jobs:
         working-directory: apps/desktop
         run: npm ci
 
-      - name: Install Rosetta 2 (for x64 builds)
-        if: matrix.arch == 'x64'
-        run: sudo softwareupdate --install-rosetta --agree-to-license
-
-      - name: Install architecture-specific dependencies
+      - name: Verify Apple Silicon native SQLite binary
         working-directory: apps/desktop
         run: |
           set -euo pipefail
-          ARCH="${{ matrix.arch }}"
-
-          if [ "$ARCH" == "x64" ]; then
-            npm install --no-save --force --platform=darwin --arch=x64 @libsql/darwin-x64
-          elif [ "$ARCH" == "arm64" ]; then
-            npm install --no-save --force --platform=darwin --arch=arm64 @libsql/darwin-arm64
-          else
-            echo "Unsupported architecture: $ARCH"
-            exit 1
+          if [ ! -d "node_modules/@libsql/darwin-arm64" ]; then
+            npm install --no-save --platform=darwin --arch=arm64 @libsql/darwin-arm64
           fi
+          node -e "require('@libsql/darwin-arm64')"
 
       - name: Create data directories
         working-directory: apps/desktop
@@ -103,7 +90,7 @@ jobs:
 
           security set-key-partition-list -S apple-tool:,apple:,codesign: -s -k "$KEYCHAIN_PASSWORD" $KEYCHAIN_PATH
 
-      - name: Build for macOS (${{ matrix.arch }})
+      - name: Build for macOS (arm64)
         working-directory: apps/desktop
         env:
           APPLE_SIGNING_IDENTITY: ${{ secrets.APPLE_SIGNING_IDENTITY }}
@@ -113,9 +100,9 @@ jobs:
           KEYCHAIN_PASSWORD: ${{ secrets.KEYCHAIN_PASSWORD }}
           NODE_ENV: production
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          ARCH: ${{ matrix.arch }}
-          npm_config_arch: ${{ matrix.arch }}
-          npm_config_target_arch: ${{ matrix.arch }}
+          ARCH: arm64
+          npm_config_arch: arm64
+          npm_config_target_arch: arm64
           npm_config_target_platform: darwin
           VITE_PUBLIC_POSTHOG_KEY: ${{ secrets.VITE_PUBLIC_POSTHOG_KEY }}
           VITE_PUBLIC_POSTHOG_HOST: ${{ secrets.VITE_PUBLIC_POSTHOG_HOST }}
@@ -123,7 +110,7 @@ jobs:
           RELEASE_PRERELEASE: ${{ steps.release_meta.outputs.prerelease }}
         run: |
           set -euo pipefail
-          echo "Building for architecture: $ARCH"
+          echo "Building for architecture: arm64"
           if [ ! -f "entitlements.plist" ]; then
             echo "entitlements.plist not found"
             exit 1
@@ -132,7 +119,7 @@ jobs:
           if [ -n "${KEYCHAIN_PASSWORD:-}" ] && security list-keychains | grep -q "app-signing"; then
             security unlock-keychain -p "$KEYCHAIN_PASSWORD" $RUNNER_TEMP/app-signing.keychain-db
           fi
-          npm run publish -- --platform=darwin --arch=$ARCH
+          npm run publish -- --platform=darwin --arch=arm64
 
       - name: Clean up keychain
         env:

@@ -42,6 +42,6 @@ assets/bin/
 ## Source
 
 The FFmpeg binaries come from the [ffmpeg-static](https://github.com/eugeneware/ffmpeg-static) npm package, which provides:
-- Static FFmpeg binaries for macOS (Intel & Apple Silicon)
+- Static FFmpeg binaries for macOS (Apple Silicon)
 - Static FFmpeg binaries for Linux (x64, ARM, ARM64)
 - Static FFmpeg binaries for Windows (x64, x86)

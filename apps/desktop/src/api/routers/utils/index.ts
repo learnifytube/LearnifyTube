@@ -24,7 +24,10 @@ import {
 } from "@/utils/paths";
 import { translationCache, translationContexts } from "@/api/db/schema";
 import crypto from "crypto";
-import { buildAppLinks } from "@/config/app-links";
+import {
+  getExpectedUpdateFilename,
+  getPlatformDownloadUrl,
+} from "@/config/app-links";
 
 // Zod schemas for dictionary API response
 const dictionaryDefinitionSchema = z.object({
@@ -316,22 +319,6 @@ const copyActiveDatabaseToPath = async (targetPath: string): Promise<boolean> =>
   } catch (error) {
     restoreDatabaseArtifactBackups(backups);
     throw error;
-  }
-};
-
-const getPlatformDownloadUrl = (version: string): string => {
-  const links = buildAppLinks(version);
-
-  switch (process.platform) {
-    case "win32":
-      return links.windows;
-    case "darwin":
-      // Use DMG for macOS - provides proper drag-to-Applications installation experience
-      return process.arch === "arm64" ? links.macos : links.macosIntel;
-    case "linux":
-      return links.linux;
-    default:
-      return links.releases;
   }
 };
 
@@ -1179,10 +1166,7 @@ export const utilsRouter = t.router({
       const { version } = input;
 
       try {
-        // Use a more reliable way to detect platform in main process
-        const platform = process.platform;
-        const arch = process.arch;
-        const expectedFilename = `learnifytube-${platform}-${arch}-${version}.zip`;
+        const expectedFilename = getExpectedUpdateFilename(version);
         const downloadsDir = path.join(os.homedir(), "Downloads");
         const expectedPath = path.join(downloadsDir, expectedFilename);
 

@@ -2,12 +2,13 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { DownloadIcon, ExternalLinkIcon, RefreshCwIcon } from "lucide-react";
 
+import { RELEASES_PAGE_URL } from "@/config/app-links";
 import { Button } from "@/components/ui/button";
 import { useToast } from "@/hooks/use-toast";
 import { trpcClient } from "@/utils/trpc";
 import { logger } from "@/helpers/logger";
 
-const DOWNLOAD_PAGE_URL = "https://github.com/hunght/LearnifyTube/releases/latest";
+const DOWNLOAD_PAGE_URL = RELEASES_PAGE_URL;
 
 export interface VersionInfo {
   currentVersion: string;

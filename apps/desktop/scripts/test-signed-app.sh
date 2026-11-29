@@ -24,11 +24,11 @@ if [[ -z "$APPLE_ID" || -z "$APPLE_ID_PASSWORD" || -z "$APPLE_TEAM_ID" ]]; then
     echo "   Set APPLE_ID, APPLE_ID_PASSWORD, and APPLE_TEAM_ID for full signing and notarization"
     echo "   Building without notarization..."
 
-    # Build without notarization
-    npm run make -- --platform=darwin
+    # Build without notarization (Apple Silicon arm64)
+    npm run make -- --platform=darwin --arch=arm64
 else
     echo "✅ Apple Developer credentials found, building with full signing and notarization..."
-    npm run make -- --platform=darwin
+    npm run make -- --platform=darwin --arch=arm64
 fi
 
 # Find the built app

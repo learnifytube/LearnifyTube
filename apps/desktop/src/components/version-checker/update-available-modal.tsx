@@ -10,10 +10,11 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
+import { RELEASES_PAGE_URL } from "@/config/app-links";
 import { trpcClient } from "@/utils/trpc";
 import { logger } from "@/helpers/logger";
 
-const DOWNLOAD_PAGE_URL = "https://github.com/hunght/LearnifyTube/releases/latest";
+const DOWNLOAD_PAGE_URL = RELEASES_PAGE_URL;
 
 interface UpdateAvailableModalProps {
   open: boolean;

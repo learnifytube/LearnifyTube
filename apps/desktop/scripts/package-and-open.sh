@@ -23,7 +23,11 @@ echo "==> Clearing ${OUT_DIR}..."
 rm -rf "${OUT_DIR}"
 
 echo "==> Running npm run package..."
-npm run package
+if [[ "$(uname -s)" == "Darwin" ]]; then
+  npm run package -- --platform=darwin --arch=arm64
+else
+  npm run package
+fi
 
 echo "==> Locating packaged app..."
 APP_PATH="$(find "${OUT_DIR}" -maxdepth 3 -type d -name "${APP_NAME}.app" | head -n 1 || true)"

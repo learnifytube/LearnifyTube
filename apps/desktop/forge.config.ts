@@ -81,7 +81,7 @@ class ResilientMakerDMG extends MakerDMG {
  * These dependencies are explicitly included in the final bundle to ensure they
  * are properly packaged and available at runtime. This is necessary because:
  *
- * 1. **Native modules** (like @libsql/darwin-x64) need to be bundled with their
+ * 1. **Native modules** (like @libsql/darwin-arm64) need to be bundled with their
  *    platform-specific binaries
  * 2. **Runtime dependencies** (like drizzle-orm, zod) are used by the main process
  *    and need to be available when the app starts
@@ -100,8 +100,8 @@ export const EXTERNAL_DEPENDENCIES = [
   "zod",
   // SQLite client library for database operations
   "@libsql/client",
-  // Platform-specific SQLite binaries for macOS ARM64
-  "@libsql/darwin-x64",
+  // Platform-specific SQLite binary for macOS Apple Silicon (arm64)
+  ...(process.platform === "darwin" ? ["@libsql/darwin-arm64"] : []),
   // Database ORM for type-safe database queries
   "drizzle-orm",
   // Date manipulation library for time tracking features
@@ -204,6 +204,9 @@ const config: ForgeConfig = {
         if (includeNestedDeps) {
           for (const external of nodeModuleNames) {
             const moduleRoot = join(projectRoot, "node_modules", external);
+            if (!existsSync(moduleRoot)) {
+              continue;
+            }
             const walker = new Walker(moduleRoot);
             Reflect.set(walker, "modules", []);
             const walkDependenciesForModule = Reflect.get(walker, "walkDependenciesForModule");

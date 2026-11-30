@@ -84,7 +84,8 @@
     "autolinking": {
       "android": {
         "buildFromSource": [
-          "expo-audio"
+          "expo-audio",
+          "expo-video"
         ]
       }
     }

@@ -23,6 +23,7 @@ import { movieStartPosition } from "../../../hooks/useMovieResume";
 import { useEpisodeAutoplay } from "../../../hooks/useEpisodeAutoplay";
 import { usePlayerOverlay } from "../../../hooks/usePlayerOverlay";
 import { usePlayerTime } from "../../../hooks/usePlayerTime";
+import { useVideoViewReady } from "../../../hooks/useVideoViewReady";
 import { desktopConnection } from "../../../services/desktop-connection";
 import { goBackOrTVHome } from "../../../components/tv/tvBack";
 import { TVMovieMessage } from "../../../components/tv/TVMovieMessage";
@@ -92,9 +93,10 @@ export default function TVMoviePlayerScreen() {
         ? source.resumeAt
         : movieStartPosition(kind, id);
     if (start > 0) instance.currentTime = start;
-    instance.play();
+    if (uri) instance.play();
   });
   playerRef.current = player;
+  const isVideoViewReady = useVideoViewReady(player, !!uri);
   useMovieProgressRecorder(player, kind, id);
   const captions = useMovieCaptions(player, id, movie?.captions ?? []);
 
@@ -231,16 +233,18 @@ export default function TVMoviePlayerScreen() {
 
   return (
     <View style={styles.fullscreen}>
-      <VideoView
-        key={`${id}:${uri}`}
-        player={player}
-        style={styles.video}
-        contentFit="contain"
-        nativeControls={false}
-        focusable={false}
-        importantForAccessibility="no-hide-descendants"
-        surfaceType="surfaceView"
-      />
+      {isVideoViewReady ? (
+        <VideoView
+          key={`${id}:${uri}`}
+          player={player}
+          style={styles.video}
+          contentFit="contain"
+          nativeControls={false}
+          focusable={false}
+          importantForAccessibility="no-hide-descendants"
+          surfaceType="surfaceView"
+        />
+      ) : null}
 
       <TVMovieOverlay
         visible={overlay.visible}

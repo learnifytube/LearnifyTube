@@ -25,6 +25,7 @@ import { bookPlayer } from "../../../services/book-player";
 import { playQueue } from "../../../services/play-queue";
 import { videoThumbnails } from "../../../services/video-thumbnails";
 import { useWatchProgressRecorder } from "../../../hooks/useWatchProgressRecorder";
+import { useVideoViewReady } from "../../../hooks/useVideoViewReady";
 import { videoStartPosition } from "../../../db/repositories/watchHistory";
 import * as videoRepo from "../../../db/repositories/videos";
 import { colors, fontSize, fontWeight, spacing } from "../../../theme";
@@ -101,7 +102,6 @@ export default function PlayerScreen() {
   const [captionsOn, setCaptionsOn] = useState(false);
   const [captionText, setCaptionText] = useState<string | null>(null);
   const [transcript, setTranscript] = useState<Transcript | null>(null);
-  const [isVideoViewReady, setIsVideoViewReady] = useState(false);
   const [controlsVisible, setControlsVisible] = useState(true);
   const [interactions, setInteractions] = useState(0);
   const [chromeHeight, setChromeHeight] = useState(0);
@@ -155,29 +155,30 @@ export default function PlayerScreen() {
       ? playback.source.uri
       : null;
 
+  const makePlayerSource = (uri: string | null) =>
+    uri
+      ? {
+          uri,
+          metadata: {
+            title: video?.title,
+            artist: video?.channelTitle,
+            artwork:
+              (id ? videoThumbnails.getUri(id) : null) ??
+              (serverUrl && id
+                ? api.getThumbnailUrl(serverUrl, id)
+                : video?.thumbnailUrl),
+          },
+        }
+      : null;
+
   // A new source object restarts the player, so the Android media notification's
   // title, channel and artwork are fixed when each source starts.
   const [playerSource, setPlayerSource] = useState<{
     uri: string;
     metadata: VideoMetadata;
-  } | null>(null);
+  } | null>(() => makePlayerSource(sourceUri));
   if ((playerSource?.uri ?? null) !== sourceUri) {
-    setPlayerSource(
-      sourceUri
-        ? {
-            uri: sourceUri,
-            metadata: {
-              title: video?.title,
-              artist: video?.channelTitle,
-              artwork:
-                (id ? videoThumbnails.getUri(id) : null) ??
-                (serverUrl && id
-                  ? api.getThumbnailUrl(serverUrl, id)
-                  : video?.thumbnailUrl),
-            },
-          }
-        : null,
-    );
+    setPlayerSource(makePlayerSource(sourceUri));
   }
 
   const player = useVideoPlayer(playerSource, (instance) => {
@@ -191,7 +192,7 @@ export default function PlayerScreen() {
       const at = videoStartPosition(id, video?.duration);
       if (at > 0) instance.currentTime = at;
     }
-    instance.play();
+    if (playerSource) instance.play();
   });
   const { status } = useEvent(player, "statusChange", {
     status: player.status,
@@ -200,13 +201,7 @@ export default function PlayerScreen() {
   const { isPlaying } = useEvent(player, "playingChange", {
     isPlaying: player.playing,
   });
-
-  useEffect(() => {
-    setIsVideoViewReady(false);
-    if (!sourceUri) return;
-    const timeout = setTimeout(() => setIsVideoViewReady(true), 0);
-    return () => clearTimeout(timeout);
-  }, [sourceUri, id]);
+  const isVideoViewReady = useVideoViewReady(player, !!sourceUri);
 
   useWatchProgressRecorder(player, video);
 

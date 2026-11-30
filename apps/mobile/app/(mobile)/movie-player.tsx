@@ -19,6 +19,7 @@ import { useEpisodeAutoplay } from "../../hooks/useEpisodeAutoplay";
 import { usePlayerOverlay } from "../../hooks/usePlayerOverlay";
 import { usePlayerTime } from "../../hooks/usePlayerTime";
 import { useMovieCaptions } from "../../hooks/useMovieCaptions";
+import { useVideoViewReady } from "../../hooks/useVideoViewReady";
 import { findTitle, heldSeries } from "../../services/movie-watch/seriesWatch";
 import { movieOfflineCopy } from "../../services/offline-copy";
 import { resolveRemoteAssetUrl } from "../../services/remoteAssetUrl";
@@ -89,24 +90,25 @@ export default function MoviePlayerScreen() {
       ? playback.source.uri
       : null;
 
+  const makePlayerSource = (uri: string | null) =>
+    uri
+      ? {
+          uri,
+          metadata: {
+            title: shownTitle,
+            artwork:
+              resolveRemoteAssetUrl(serverUrl, movie?.posterUrl) ?? undefined,
+          },
+        }
+      : null;
+
   // Fixed when the source starts, like the Video player: a new object restarts it.
   const [playerSource, setPlayerSource] = useState<{
     uri: string;
     metadata: { title?: string; artwork?: string };
-  } | null>(null);
+  } | null>(() => makePlayerSource(sourceUri));
   if ((playerSource?.uri ?? null) !== sourceUri) {
-    setPlayerSource(
-      sourceUri
-        ? {
-            uri: sourceUri,
-            metadata: {
-              title: shownTitle,
-              artwork:
-                resolveRemoteAssetUrl(serverUrl, movie?.posterUrl) ?? undefined,
-            },
-          }
-        : null,
-    );
+    setPlayerSource(makePlayerSource(sourceUri));
   }
 
   const player = useVideoPlayer(playerSource, (instance) => {
@@ -114,9 +116,10 @@ export default function MoviePlayerScreen() {
     instance.timeUpdateEventInterval = 0.25;
     instance.staysActiveInBackground = true;
     instance.showNowPlayingNotification = true;
-    instance.play();
+    if (playerSource) instance.play();
   });
   playerRef.current = player;
+  const isVideoViewReady = useVideoViewReady(player, !!sourceUri);
   const { status } = useEvent(player, "statusChange", {
     status: player.status,
     error: undefined,
@@ -179,7 +182,7 @@ export default function MoviePlayerScreen() {
 
   return (
     <View style={styles.container}>
-      {sourceUri ? (
+      {sourceUri && isVideoViewReady ? (
         <VideoView
           key={`${id}:${sourceUri}`}
           player={player}

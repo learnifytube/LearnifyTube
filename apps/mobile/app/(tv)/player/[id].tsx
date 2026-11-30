@@ -20,6 +20,7 @@ import {
 } from "../../../services/playback-source";
 import { playQueue } from "../../../services/play-queue";
 import { useWatchProgressRecorder } from "../../../hooks/useWatchProgressRecorder";
+import { useVideoViewReady } from "../../../hooks/useVideoViewReady";
 import { videoStartPosition } from "../../../db/repositories/watchHistory";
 import {
   TVFocusPressable,
@@ -84,7 +85,6 @@ export default function TVPlayerScreen() {
     (state) => state.updateRecentPlaylistProgress,
   );
 
-  const [isVideoViewReady, setIsVideoViewReady] = useState(false);
   const [isRemoteNavVisible, setIsRemoteNavVisible] = useState(true);
   const [shouldPreferRemoteNavFocus, setShouldPreferRemoteNavFocus] =
     useState(true);
@@ -190,26 +190,11 @@ export default function TVPlayerScreen() {
     const start =
       resumeAt ?? (source && id ? videoStartPosition(id, video?.duration) : 0);
     if (start > 0) instance.currentTime = start;
-    instance.play();
+    if (source) instance.play();
   });
   playerRef.current = player;
+  const isVideoViewReady = useVideoViewReady(player, !!source);
   useWatchProgressRecorder(player, video);
-
-  useEffect(() => {
-    setIsVideoViewReady(false);
-
-    if (!source) {
-      return;
-    }
-
-    const timeout = setTimeout(() => {
-      setIsVideoViewReady(true);
-    }, 0);
-
-    return () => {
-      clearTimeout(timeout);
-    };
-  }, [source]);
 
   useEffect(() => {
     if (playlistIndex >= 0 && playlistIndex !== currentIndex) {

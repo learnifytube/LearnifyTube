@@ -1,0 +1,84 @@
+diff --git a/node_modules/expo-video/android/src/main/java/expo/modules/video/VideoView.kt b/node_modules/expo-video/android/src/main/java/expo/modules/video/VideoView.kt
+index 119ca67..89df08f 100644
+--- a/node_modules/expo-video/android/src/main/java/expo/modules/video/VideoView.kt
++++ b/node_modules/expo-video/android/src/main/java/expo/modules/video/VideoView.kt
+@@ -88,13 +88,13 @@ open class VideoView(context: Context, appContext: AppContext, useTextureView: B
+ 
+   var useExoShutter: Boolean? = null
+     set(value) {
++      field = value
+       if (value == true) {
+         playerView.setShutterBackgroundColor(Color.BLACK)
+       } else {
+         playerView.setShutterBackgroundColor(Color.TRANSPARENT)
+       }
+       applySurfaceViewVisibility()
+-      field = value
+     }
+ 
+   var autoEnterPiP: Boolean by IgnoreSameSet(false) { new, _ ->
+diff --git a/node_modules/expo-video/android/src/main/java/expo/modules/video/player/FirstFrameEventGenerator.kt b/node_modules/expo-video/android/src/main/java/expo/modules/video/player/FirstFrameEventGenerator.kt
+index 05e50cd..13cb69c 100644
+--- a/node_modules/expo-video/android/src/main/java/expo/modules/video/player/FirstFrameEventGenerator.kt
++++ b/node_modules/expo-video/android/src/main/java/expo/modules/video/player/FirstFrameEventGenerator.kt
+@@ -4,6 +4,7 @@ import androidx.annotation.MainThread
+ import androidx.annotation.OptIn
+ import androidx.media3.common.MediaItem
+ import androidx.media3.common.Player
++import androidx.media3.common.VideoSize
+ import androidx.media3.common.util.UnstableApi
+ import expo.modules.video.VideoView
+ import expo.modules.video.enums.ContentFit
+@@ -63,6 +64,12 @@ internal class FirstFrameEventGenerator(
+     }
+   }
+ 
++  override fun onVideoSizeChanged(videoSize: VideoSize) {
++    if (isPlayerSurfaceLayoutValid() && hasPendingOnFirstFrame) {
++      maybeCallOnFirstFrameRendered()
++    }
++  }
++
+   override fun onTargetViewChanged(player: VideoPlayer, newTargetView: VideoView?, oldTargetView: VideoView?) {
+     hasSentFirstFrameForCurrentVideoView = false
+   }
+diff --git a/node_modules/expo-video/android/src/main/java/expo/modules/video/player/VideoPlayer.kt b/node_modules/expo-video/android/src/main/java/expo/modules/video/player/VideoPlayer.kt
+index 415a8e9..4dd67ba 100644
+--- a/node_modules/expo-video/android/src/main/java/expo/modules/video/player/VideoPlayer.kt
++++ b/node_modules/expo-video/android/src/main/java/expo/modules/video/player/VideoPlayer.kt
+@@ -74,7 +74,16 @@ class VideoPlayer(val context: Context, appContext: AppContext, source: VideoSou
+     .setLoadControl(loadControl)
+     .build()
+ 
+-  internal lateinit var firstFrameEventGenerator: FirstFrameEventGenerator
++  private var _firstFrameEventGenerator: FirstFrameEventGenerator? = null
++  internal val firstFrameEventGenerator: FirstFrameEventGenerator
++    get() = ensureFirstFrameEventGenerator()
++
++  @androidx.annotation.MainThread
++  internal fun ensureFirstFrameEventGenerator(): FirstFrameEventGenerator {
++    return _firstFrameEventGenerator ?: createFirstFrameEventGenerator().also {
++      _firstFrameEventGenerator = it
++    }
++  }
+   val serviceConnection = PlaybackServiceConnection(WeakReference(this), appContext)
+   var mediaSession: MediaSession = buildBasicMediaSession(context, player)
+   val intervalUpdateClock = IntervalUpdateClock(this)
+@@ -342,7 +351,7 @@ class VideoPlayer(val context: Context, appContext: AppContext, source: VideoSou
+ 
+     // ExoPlayer will enable subtitles automatically at the start, we want them disabled by default
+     appContext.mainQueue.launch {
+-      firstFrameEventGenerator = createFirstFrameEventGenerator()
++      ensureFirstFrameEventGenerator()
+       subtitles.setSubtitlesEnabled(false)
+     }
+   }
+@@ -357,7 +366,7 @@ class VideoPlayer(val context: Context, appContext: AppContext, source: VideoSou
+     VideoManager.unregisterVideoPlayer(this@VideoPlayer)
+ 
+     appContext?.mainQueue?.launch {
+-      firstFrameEventGenerator.release()
++      _firstFrameEventGenerator?.release()
+       player.removeListener(playerListener)
+       player.release()
+     }
